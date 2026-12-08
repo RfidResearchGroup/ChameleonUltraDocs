@@ -399,13 +399,24 @@ Notes:
 * Response: no data
 * CLI: cf `lf em 410x write`
 ### 3002: HIDPROX_SCAN
-* Command: no data
-* Response: 13 bytes: `format[1]|facility_code[4]|card_number[5]|issue_level[1]|oem[2]`.
-* CLI: cf `lf hid prox read`
+* Command: 1 byte: `format_hint`. If `format_hint` is non-zero, the command reads only cards in that format. If it is 0, the command reads cards in any known format.
+* Response: 16 bytes: `format[1]|facility_code[4]|card_number[5]|issue_level[1]|oem[2]|00[3]`.
+* CLI: unused (`lf hid prox read` uses 3026)
 ### 3003: HIDPROX_WRITE_TO_T55XX
 * Command: 17+N*4 bytes: `format[1]|facility_code[4]|card_number[5]|issue_level[1]|oem[2]|new_key[4]|old_key1[4]|old_key2[4]|...` (N>=1). Keys as 4 bytes.
-* Response: no data
-* CLI: cf `lf hid prox write`
+* Response: no data. Fails with `STATUS_PAR_ERR` if the format is 0, if the format is one the firmware doesn't have, if a field is too large for the format (e.g. FC 256 in H10301, where FC is 8 bits), or if a field the format doesn't have is non-zero.
+* CLI: cf `lf hid prox write`, `lf clone -t hid`
+### 3026: HIDPROX_SCAN_RAW
+* Command: 0 or 1 byte: `format_hint`. Unlike 3002, the command reads any HID Prox card, whether or not it matches a known format. If the card matches the hint's format, the command decodes the card in that format. Otherwise it uses the first format the card matches.
+* Response: 20 bytes: `format[1]|facility_code[4]|card_number[5]|issue_level[1]|oem[2]|bits[1]|raw[6]`.
+  * `format` to `oem`: the fields decoded from `raw`. If the card does not match any known format, `format` and the other fields are 0.
+  * `bits`: the payload's length in bits, 44.
+  * `raw`: the card's payload, big-endian. The payload is the 44 bits after the frame's `0x1D` preamble, Manchester-decoded. A Proxmark's `lf hid reader` prints this value as raw.
+* CLI: cf `lf hid prox read`
+### 3027: HIDPROX_RAW_WRITE_TO_T55XX
+* Command: 11+N*4 bytes: `bits[1]|raw[6]|new_key[4]|old_key1[4]|old_key2[4]|...` (N>=1). `bits` and `raw` as in 3026. Keys as 4 bytes.
+* Response: no data. Fails with `STATUS_PAR_ERR` if `bits` isn't 44 or if `raw` doesn't fit in 44 bits.
+* CLI: cf `lf hid prox write --raw`, `lf clone -t hid --raw`
 ### 4000: MF1_WRITE_EMU_BLOCK_DATA
 * Command: 1+N*16 bytes: `block_start|block_data1[16]|block_data2[16]|...` (1<=N<=31)
 * Response: no data
@@ -542,13 +553,21 @@ Notes:
 * Response: 5 bytes. `id[5]`. ID as 5 bytes.
 * CLI: cf `lf em 410x econfig`
 ### 5002: HIDPROX_SET_EMU_ID
-* Command: 13 bytes: `format[1]|facility_code[4]|card_number[5]|issue_level[1]|oem[2]`.
-* Response: no data
+* Command: 13 bytes: `format[1]|facility_code[4]|card_number[5]|issue_level[1]|oem[2]`. If the fields differ from the ones 5003 returns, the slot emulates the card they describe. If they are equal, the slot keeps its `raw` (see 5017). A client can send back the fields it read with 5003 without changing the card.
+* Response: no data. Fails with `STATUS_PAR_ERR` in the same cases as [3003](#3003-hidprox_write_to_t55xx), unless the active slot is HID Prox and the fields equal the ones 5003 returns.
 * CLI: cf `lf hid prox econfig`
 ### 5003: HIDPROX_GET_EMU_ID
 * Command: no data
-* Response: 13 bytes: `format[1]|facility_code[4]|card_number[5]|issue_level[1]|oem[2]`.
-* CLI: cf `lf hid prox econfig -s 1 --fc 107 --cn 10044 --format H10301`
+* Response: 13 bytes: `format[1]|facility_code[4]|card_number[5]|issue_level[1]|oem[2]`. `format` is 0 if the slot's card doesn't match a known format (see 5016).
+* CLI: unused (`lf hid prox econfig` uses 5017)
+### 5016: HIDPROX_SET_EMU_RAW
+* Command: 8 bytes: `format[1]|bits[1]|raw[6]`. `bits` and `raw` as in 3026. The slot emulates `raw`. 5003 then returns the fields decoded from `raw`, using `format` as 3026 uses `format_hint`.
+* Response: no data. Fails with `STATUS_PAR_ERR` if `bits` isn't 44, if `raw` doesn't fit in 44 bits, or if the active slot's LF tag type isn't HID Prox.
+* CLI: cf `lf hid prox econfig --raw`
+### 5017: HIDPROX_GET_EMU_RAW
+* Command: no data
+* Response: 20 bytes: `format[1]|facility_code[4]|card_number[5]|issue_level[1]|oem[2]|bits[1]|raw[6]`. The first 13 bytes are the same as 5003's response. The slot emulates `raw`. `bits` and `raw` are 0 if older firmware saved the slot with format 0 or a format this firmware doesn't have. Such a slot emulates only zero bits. Fails with `STATUS_PAR_ERR` if the active slot's LF tag type isn't HID Prox.
+* CLI: cf `lf hid prox econfig`, `hw slot list`
 
 
 ## New data payloads: guidelines for developers
