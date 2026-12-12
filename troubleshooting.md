@@ -11,6 +11,10 @@ It has reported that on some devices the electric connection is not good, some g
 You can try to dismantle very gently the screws and PCB, clean them and put them back in place.
 Be very careful the screws have been reported to be quite fragile so be gentle with them!
 
+## The reader finds an HF card but can't read it
+
+Field strength varies between devices. If `hf 14a scan` finds a card but every key check and read fails, the card may need a stronger HF field than the Chameleon can produce. In that case, the GUI may show the UID but with type "Unknown". Some gen3 magic cards answer the scan but stop answering once selected on a Chameleon with a weaker field. Try a few positions with the card flat against the Chameleon, or try another Chameleon or a different reader. The Chameleon may well be able to emulate the card by loading a dump made using another reader, even if it can't read the card itself.
+
 # BLE
 
 ## Difficulties connecting using BLE
